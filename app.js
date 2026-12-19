@@ -8,6 +8,7 @@
 const STORAGE_KEY = 'tempete.v1';
 const ERROR_LOGIN = "Ce code n'existe pas. Vérifie l'orthographe.";
 const ERROR_STAGE = 'Ce code ne débloque rien. Vérifie avec les game masters.';
+const TAB_SLIDE_MS = 160;
 const ERROR_LOAD = 'Impossible de charger le jeu. Vérifie ta connexion et réessaie.';
 
 const app = document.getElementById('app');
@@ -186,15 +187,20 @@ function tabBar(active) {
     { id: 'jeu', label: 'Jeu' },
     ...(state.profile.isGm ? [{ id: 'animation', label: 'Animation' }] : []),
   ];
+  const index = Math.max(0, tabs.findIndex((t) => t.id === active));
   const items = tabs.map((t) => `
-    <button type="button" class="tab" data-tab="${t.id}" ${t.id === active ? 'aria-current="page"' : ''}>
-      ${icon(t.id)}<span>${t.label}</span>
-    </button>`).join('');
-  return `<nav class="tabbar" aria-label="Navigation">${items}</nav>`;
+    <button type="button" class="tab" data-tab="${t.id}" aria-label="${t.label}" ${t.id === active ? 'aria-current="page"' : ''}>${icon(t.id)}</button>`).join('');
+  return `<nav class="tabbar" aria-label="Navigation" style="--tab-index:${index}">
+    <span class="tabbar-pill" aria-hidden="true"></span>${items}
+  </nav>`;
 }
 
 function bindTabBar() {
-  document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
+  const nav = document.querySelector('.tabbar');
+  document.querySelectorAll('[data-tab]').forEach((b, i) => b.addEventListener('click', () => {
+    nav.style.setProperty('--tab-index', i); // la pastille glisse avant le changement d'écran
+    setTimeout(() => go(b.dataset.tab), TAB_SLIDE_MS);
+  }));
 }
 
 function shell(active, title, body) {
@@ -214,16 +220,12 @@ function renderLogin(error = '') {
         <path d="M16 30v20h32V30" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
         <rect x="28" y="36" width="8" height="14" rx="1" fill="currentColor"/>
       </svg>
-      <p class="eyebrow">Murder mystery au chalet</p>
       <h1>La tempête chez l'oncle Réal</h1>
-      <p class="lead">Entre le code secret que les game masters t'ont envoyé.</p>
       <form class="code" id="login-form" autocomplete="off">
-        <label for="login-code">Ton code de joueur</label>
-        <input id="login-code" type="text" autocapitalize="none" spellcheck="false" placeholder="ex. : sapin-00" required>
-        <button type="submit" id="login-btn">Entrer au chalet</button>
+        <input id="login-code" type="text" autocapitalize="none" spellcheck="false" placeholder="Ton code" aria-label="Ton code de joueur" required>
+        <button type="submit" id="login-btn">Entrer</button>
         <p class="error" role="alert">${escapeHtml(error)}</p>
       </form>
-      <p class="hint">Personne ne doit voir ton écran.</p>
     </section>`;
 
   document.getElementById('login-form').addEventListener('submit', async (event) => {
@@ -245,9 +247,7 @@ function renderLogin(error = '') {
 function renderProfil() {
   const p = state.profile;
   const intro = state.stages.intro;
-  const main = intro
-    ? `<section class="card"><h2 class="card-title">Ta fiche</h2>${md(intro.personal)}</section>`
-    : `<section class="card"><h2 class="card-title">Avant la partie</h2>${md(p.avant)}</section>`;
+  const main = `<section class="card">${md(intro ? intro.personal : p.avant)}</section>`;
 
   shell('profil', 'Profil', `
     <section class="identity">
@@ -259,9 +259,7 @@ function renderProfil() {
       </div>
     </section>
     ${main}
-    ${intro ? '' : '<p class="note">Ta fiche complète apparaîtra ici dès que le premier code sera donné.</p>'}
-    <button type="button" class="ghost wide" id="switch-player">Changer de joueur</button>
-    ${installHint()}`);
+    <button type="button" class="link" id="switch-player">Changer de joueur</button>`);
 
   const button = document.getElementById('switch-player');
   button.addEventListener('click', () => {
@@ -275,27 +273,20 @@ function renderProfil() {
   });
 }
 
-function installHint() {
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (standalone) return '';
-  return `<p class="note">Ajoute l'appli à ton écran d'accueil. Sur iPhone : Safari, Partager, « Sur l'écran d'accueil ». Sur Android : Chrome, menu, « Ajouter à l'écran d'accueil ».</p>`;
-}
-
 // ---------- Jeu ----------
 function progress() {
   const total = state.data.stages.length;
   const done = state.data.stages.filter((s) => state.stages[s.id]).length;
   const bars = state.data.stages.map((s) => `<span class="${state.stages[s.id] ? 'on' : ''}"></span>`).join('');
-  return `<div class="progress" aria-label="${done} étapes sur ${total}"><div class="bars">${bars}</div><p>${done} sur ${total} étapes débloquées</p></div>`;
+  return `<div class="bars" role="img" aria-label="${done} étapes sur ${total}">${bars}</div>`;
 }
 
 function unlockForm(error) {
   return `
     <form class="code inline" id="stage-form" autocomplete="off">
-      <label for="stage-code">Code de la prochaine étape</label>
       <div class="row">
-        <input id="stage-code" type="text" autocapitalize="characters" spellcheck="false" placeholder="CODE" required>
-        <button type="submit" id="stage-btn">Débloquer</button>
+        <input id="stage-code" type="text" autocapitalize="characters" spellcheck="false" placeholder="Code de l'étape" aria-label="Code de l'étape" required>
+        <button type="submit" id="stage-btn">OK</button>
       </div>
       <p class="error" role="alert">${escapeHtml(error)}</p>
     </form>`;
@@ -321,7 +312,7 @@ function accusationPicker() {
     `<button type="button" class="choice" data-suspect="${escapeHtml(name)}" aria-pressed="${state.accuse === name}">${escapeHtml(name)}</button>`).join('');
   return `
     <section class="card accent">
-      <h2 class="card-title">Ton accusation secrète</h2>
+      <h2 class="card-title">Ton choix</h2>
       <div class="suspects">${buttons}</div>
       ${state.accuse ? `<p class="verdict">J'accuse ${escapeHtml(state.accuse)}</p>` : ''}
     </section>`;
@@ -329,17 +320,15 @@ function accusationPicker() {
 
 function stageBody(id) {
   const stage = state.stages[id];
-  const publicCard = `<section class="card"><h2 class="card-title">Pour tout le monde</h2>${md(stage.text)}</section>`;
+  const publicCard = `<section class="card"><h2 class="card-title">Tout le monde</h2>${md(stage.text)}</section>`;
   const personalCard = id === 'intro'
-    ? '<section class="card accent"><h2 class="card-title">Ta fiche</h2><p>Ta fiche de personnage est maintenant dans ton profil. Lis-la avant le tour de table.</p><button type="button" class="wide" id="to-profil">Lire ma fiche</button></section>'
-    : stage.personal ? `<section class="card accent"><h2 class="card-title">Pour toi seulement</h2>${md(stage.personal)}</section>` : '';
+    ? '<button type="button" class="wide" id="to-profil">Lire ma fiche</button>'
+    : stage.personal ? `<section class="card accent"><h2 class="card-title">Pour toi</h2>${md(stage.personal)}</section>` : '';
   // À l'intro, l'histoire commune passe d'abord ; ensuite, ce qui te concerne passe d'abord.
   const cards = id === 'intro' ? publicCard + personalCard : personalCard + publicCard;
-  const gmCard = stage.gm ? `<section class="card muted"><h2 class="card-title">Pour animer</h2>${md(stage.gm)}</section>` : '';
-  const index = state.data.stages.findIndex((s) => s.id === id);
+  const gmCard = stage.gm ? `<section class="card muted"><h2 class="card-title">Animation</h2>${md(stage.gm)}</section>` : '';
   return `
     <div class="stage-head">
-      <p class="eyebrow">Étape ${index + 1}</p>
       <h2>${escapeHtml(stageMeta(id).title)}</h2>
     </div>
     ${id === 'accusation' ? accusationPicker() : ''}
@@ -357,7 +346,7 @@ function timeline(currentId) {
       ${isOpen ? icon('chevron') : ''}
     </button></li>`;
   }).join('');
-  return `<h2 class="section-title">Toutes les étapes</h2><ul class="timeline">${rows}</ul>`;
+  return `<ul class="timeline">${rows}</ul>`;
 }
 
 function currentStageId() {
@@ -369,8 +358,7 @@ function currentStageId() {
 function renderJeu(id = currentStageId(), error = '') {
   const waiting = `
     <section class="card empty">
-      <h2 class="card-title">La partie n'a pas encore commencé</h2>
-      <p>Après le souper, vers 21 h, les game masters vont dire un premier code à voix haute. Entre-le ci-dessus.</p>
+      <p>La partie commence vers 21 h.</p>
     </section>`;
 
   shell('jeu', 'Jeu', `
