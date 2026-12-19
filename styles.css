@@ -121,10 +121,40 @@ button.logout.armed { background: var(--danger); color: #fff; border-color: var(
 .code .row input:not(:placeholder-shown) { text-transform: uppercase; letter-spacing: .06em; }
 
 /* ---------- Connexion ---------- */
-.login { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding: calc(env(safe-area-inset-top) + 40px) 24px 64px; }
-.login .mark { width: 48px; height: 48px; margin: 0 0 20px; color: var(--accent); }
-.login h1 { margin: 0 0 32px; font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; }
+.login { position: relative; min-height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.scene { position: relative; height: 54dvh; min-height: 300px; overflow: hidden; flex: none; }
+.scene svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene::after { /* fondu de la scène vers le fond */
+  content: ""; position: absolute; inset: auto 0 0; height: 32%;
+  background: linear-gradient(transparent, var(--bg));
+}
+.scene .window { animation: flicker 5s infinite; }
+.scene .glow { animation: flicker 5s infinite; transform-origin: 200px 284px; }
+@keyframes flicker { 0%, 100% { opacity: 1; } 46% { opacity: .82; } 50% { opacity: .95; } 53% { opacity: .78; } }
+
+/* Neige : deux couches de flocons qui tombent à des vitesses différentes. */
+.snow { position: absolute; inset: -20% -10% 0; pointer-events: none; }
+.snow.far {
+  background-image: radial-gradient(1.2px 1.2px at 20px 30px, #fff 50%, transparent 51%), radial-gradient(1px 1px at 90px 80px, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 150px 20px, #fff 50%, transparent 51%), radial-gradient(1px 1px at 60px 140px, #fff 50%, transparent 51%);
+  background-size: 180px 180px; opacity: .45; animation: snow-far 14s linear infinite;
+}
+.snow.near {
+  background-image: radial-gradient(2.2px 2.2px at 40px 60px, #fff 50%, transparent 51%), radial-gradient(1.8px 1.8px at 170px 150px, #fff 50%, transparent 51%), radial-gradient(2.6px 2.6px at 230px 30px, #fff 50%, transparent 51%);
+  background-size: 260px 260px; opacity: .7; animation: snow-near 7s linear infinite;
+}
+@keyframes snow-far { to { background-position: -40px 180px, -40px 180px, -40px 180px, -40px 180px; } }
+@keyframes snow-near { to { background-position: -90px 260px, -90px 260px, -90px 260px; } }
+
+.login-body { position: relative; margin-top: auto; padding: 8px 24px calc(env(safe-area-inset-bottom) + 40px); animation: rise .9s ease-out both; }
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+.kicker { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.login h1 { margin: 0 0 10px; font-size: 38px; line-height: 1.05; font-weight: 800; letter-spacing: -.03em; text-shadow: 0 2px 24px rgba(0, 0, 0, .6); }
+.tagline { margin: 0 0 28px; color: var(--ink-2); font-size: 16px; }
 .login form { display: flex; flex-direction: column; gap: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .snow, .scene .window, .scene .glow, .login-body { animation: none; }
+}
 
 /* ---------- Jeu ---------- */
 .bars { display: flex; gap: 5px; padding: 0 4px; }

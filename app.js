@@ -1,3 +1,5 @@
+import { loginScene } from './scene.js';
+
 // La tempête chez l'oncle Réal — appli des joueurs.
 // Tout le contenu est chiffré dans data.json : un code de joueur ouvre sa fiche,
 // un code d'étape (dit à voix haute par les game masters) ouvre l'étape.
@@ -215,17 +217,17 @@ function shell(active, title, body) {
 function renderLogin(error = '') {
   app.innerHTML = `
     <section class="login">
-      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
-        <path d="M10 34 32 14l22 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M16 30v20h32V30" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
-        <rect x="28" y="36" width="8" height="14" rx="1" fill="currentColor"/>
-      </svg>
-      <h1>La tempête chez l'oncle Réal</h1>
+      ${loginScene()}
+      <div class="login-body">
+      <p class="kicker">24 décembre · chemin du Lac-Caché</p>
+      <h1>La tempête<br>chez l'oncle Réal</h1>
+      <p class="tagline">La route est fermée. Quelqu'un ici l'a tué.</p>
       <form class="code" id="login-form" autocomplete="off">
         <input id="login-code" type="text" autocapitalize="none" spellcheck="false" placeholder="Ton code" aria-label="Ton code de joueur" required>
         <button type="submit" id="login-btn">Entrer</button>
         <p class="error" role="alert">${escapeHtml(error)}</p>
       </form>
+      </div>
     </section>`;
 
   document.getElementById('login-form').addEventListener('submit', async (event) => {

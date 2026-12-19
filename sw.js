@@ -1,10 +1,11 @@
 // Service worker : garde l'appli et le jeu en cache pour qu'ils marchent
 // au chalet même sans réseau, une fois ouverts une première fois.
-const CACHE = 'tempete-v8';
+const CACHE = 'tempete-v9';
 const FILES = [
   './',
   'index.html',
   'app.js',
+  'scene.js',
   'styles.css',
   'data.json',
   'manifest.webmanifest',
