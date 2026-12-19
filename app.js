@@ -259,13 +259,14 @@ function renderProfil() {
       </div>
     </section>
     ${main}
-    <button type="button" class="link" id="switch-player">Changer de joueur</button>`);
+    <button type="button" class="logout wide" id="switch-player">Se déconnecter</button>`);
 
   const button = document.getElementById('switch-player');
   button.addEventListener('click', () => {
     if (button.dataset.armed !== '1') {
       button.dataset.armed = '1';
-      button.textContent = 'Toucher encore pour confirmer';
+      button.textContent = 'Confirmer la déconnexion';
+      button.classList.add('armed');
       return;
     }
     forget();
