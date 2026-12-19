@@ -22,7 +22,8 @@ const state = {
   charCode: null,
   profile: null,
   stages: {},      // id -> { code, text, personal, gm }
-  accuse: null,
+  accuse: null,   // suspect choisi à l'accusation
+  locked: false,  // une fois verrouillé, le choix ne change plus
 };
 
 // ---------- Icônes (SVG, couleur héritée du texte) ----------
@@ -142,7 +143,7 @@ async function unlockStage(code) {
 function save() {
   try {
     const stageCodes = Object.values(state.stages).map((s) => s.code);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ charCode: state.charCode, stageCodes, accuse: state.accuse }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ charCode: state.charCode, stageCodes, accuse: state.accuse, locked: state.locked }));
   } catch (error) {
     console.warn('Sauvegarde impossible :', error);
   }
@@ -162,6 +163,7 @@ function forget() {
   state.profile = null;
   state.stages = {};
   state.accuse = null;
+  state.locked = false;
 }
 
 // ---------- Navigation ----------
@@ -313,14 +315,59 @@ function bindUnlockForm() {
 }
 
 function accusationPicker() {
+  if (state.locked) {
+    return `
+      <section class="card accent locked-vote">
+        <h2 class="card-title">Ton choix est verrouillé</h2>
+        <p class="verdict">${escapeHtml(state.accuse)}</p>
+        <button type="button" class="wide" id="show-verdict">Montrer mon choix</button>
+      </section>`;
+  }
   const buttons = state.data.suspects.map((name) =>
     `<button type="button" class="choice" data-suspect="${escapeHtml(name)}" aria-pressed="${state.accuse === name}">${escapeHtml(name)}</button>`).join('');
   return `
     <section class="card accent">
-      <h2 class="card-title">Ton choix</h2>
+      <h2 class="card-title">Qui a tué Réal ?</h2>
       <div class="suspects">${buttons}</div>
-      ${state.accuse ? `<p class="verdict">J'accuse ${escapeHtml(state.accuse)}</p>` : ''}
+      ${state.accuse ? '<button type="button" class="wide lock" id="lock-vote">Verrouiller mon choix</button>' : ''}
     </section>`;
+}
+
+// Écran plein : seulement la personne accusée, à montrer au « 3, 2, 1 ».
+function showVerdict() {
+  document.querySelector('.verdict-screen')?.remove();
+  const screen = document.createElement('div');
+  screen.className = 'verdict-screen';
+  screen.setAttribute('role', 'dialog');
+  screen.setAttribute('aria-label', `J'accuse ${state.accuse}`);
+  screen.innerHTML = `
+    <p class="kicker">J'accuse</p>
+    <div class="avatar big" aria-hidden="true">${escapeHtml(initials(state.accuse))}</div>
+    <p class="accused">${escapeHtml(state.accuse)}</p>
+    <button type="button" class="link" id="close-verdict">Fermer</button>`;
+  document.body.append(screen);
+  screen.querySelector('#close-verdict').addEventListener('click', () => screen.remove());
+}
+
+function bindAccusation(id) {
+  document.getElementById('show-verdict')?.addEventListener('click', showVerdict);
+  document.querySelectorAll('[data-suspect]').forEach((b) => b.addEventListener('click', () => {
+    state.accuse = b.dataset.suspect;
+    save();
+    renderJeu(id);
+  }));
+  const lock = document.getElementById('lock-vote');
+  lock?.addEventListener('click', () => {
+    if (lock.dataset.armed !== '1') {
+      lock.dataset.armed = '1';
+      lock.textContent = `Sûr ? ${state.accuse}, pour de bon`;
+      return;
+    }
+    state.locked = true;
+    save();
+    renderJeu(id);
+    showVerdict();
+  });
 }
 
 function stageBody(id) {
@@ -374,11 +421,7 @@ function renderJeu(id = currentStageId(), error = '') {
   bindUnlockForm();
   document.getElementById('to-profil')?.addEventListener('click', () => go('profil'));
   document.querySelectorAll('.step.open').forEach((b) => b.addEventListener('click', () => go(`jeu-${b.dataset.stage}`)));
-  document.querySelectorAll('[data-suspect]').forEach((b) => b.addEventListener('click', () => {
-    state.accuse = b.dataset.suspect;
-    save();
-    renderJeu(id);
-  }));
+  bindAccusation(id);
 }
 
 // ---------- Animation (game masters) ----------
@@ -405,6 +448,7 @@ async function restore() {
   state.charCode = saved.charCode;
   state.profile = profile;
   state.accuse = saved.accuse ?? null;
+  state.locked = Boolean(saved.locked && saved.accuse);
   for (const code of saved.stageCodes ?? []) {
     const stage = await unlockStage(code);
     if (stage) state.stages[stage.id] = stage;
