@@ -246,8 +246,7 @@ function renderLogin(error = '') {
 // ---------- Profil ----------
 function renderProfil() {
   const p = state.profile;
-  const intro = state.stages.intro;
-  const main = `<section class="card">${md(intro ? intro.personal : p.avant)}</section>`;
+  const main = `<section class="card">${md(p.fiche)}</section>`;
 
   shell('profil', 'Profil', `
     <section class="identity">
