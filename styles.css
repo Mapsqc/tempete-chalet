@@ -57,7 +57,7 @@ svg.icon { width: 22px; height: 22px; flex: none; }
   width: var(--tab-w); height: var(--tab-h); border-radius: 999px;
   background: rgba(255, 255, 255, .1);
   transform: translateX(calc(var(--tab-index, 0) * (var(--tab-w) + var(--tab-gap))));
-  transition: transform .44s cubic-bezier(.22, 1.6, .36, 1);
+  transition: transform .22s cubic-bezier(.4, 0, .2, 1); /* doux, sans dépassement */
 }
 .tab {
   position: relative; width: var(--tab-w); height: var(--tab-h); min-height: 0; padding: 0;

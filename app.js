@@ -10,7 +10,6 @@ import { loginScene } from './scene.js';
 const STORAGE_KEY = 'tempete.v1';
 const ERROR_LOGIN = "Ce code n'existe pas. Vérifie l'orthographe.";
 const ERROR_STAGE = 'Ce code ne débloque rien. Vérifie avec les game masters.';
-const TAB_SLIDE_MS = 160;
 const ERROR_LOAD = 'Impossible de charger le jeu. Vérifie ta connexion et réessaie.';
 
 const app = document.getElementById('app');
@@ -183,34 +182,37 @@ function latestStage() {
   return [...state.data.stages].reverse().find((s) => state.stages[s.id]) ?? null;
 }
 
-function tabBar(active) {
-  const tabs = [
+function tabsFor(profile) {
+  return [
     { id: 'profil', label: 'Profil' },
     { id: 'jeu', label: 'Jeu' },
-    ...(state.profile.isGm ? [{ id: 'animation', label: 'Animation' }] : []),
+    ...(profile.isGm ? [{ id: 'animation', label: 'Animation' }] : []),
   ];
-  const index = Math.max(0, tabs.findIndex((t) => t.id === active));
-  const items = tabs.map((t) => `
-    <button type="button" class="tab" data-tab="${t.id}" aria-label="${t.label}" ${t.id === active ? 'aria-current="page"' : ''}>${icon(t.id)}</button>`).join('');
-  return `<nav class="tabbar" aria-label="Navigation" style="--tab-index:${index}">
+}
+
+function tabBar(tabs) {
+  const items = tabs.map((t) =>
+    `<button type="button" class="tab" data-tab="${t.id}" aria-label="${t.label}">${icon(t.id)}</button>`).join('');
+  return `<nav class="tabbar" aria-label="Navigation" data-key="${tabs.map((t) => t.id).join(',')}">
     <span class="tabbar-pill" aria-hidden="true"></span>${items}
   </nav>`;
 }
 
-function bindTabBar() {
-  const nav = document.querySelector('.tabbar');
-  document.querySelectorAll('[data-tab]').forEach((b, i) => b.addEventListener('click', () => {
-    nav.style.setProperty('--tab-index', i); // la pastille glisse avant le changement d'écran
-    setTimeout(() => go(b.dataset.tab), TAB_SLIDE_MS);
-  }));
-}
-
+// La nav n'est dessinée qu'une fois : seul le contenu change d'un onglet à
+// l'autre. La pastille garde donc sa place et glisse vers le nouvel onglet,
+// pendant que l'écran change tout de suite.
 function shell(active, title, body) {
-  app.innerHTML = `
-    <header class="appbar"><h1>${escapeHtml(title)}</h1></header>
-    <div class="content">${body}</div>
-    ${tabBar(active)}`;
-  bindTabBar();
+  const tabs = tabsFor(state.profile);
+  const key = tabs.map((t) => t.id).join(',');
+  if (app.querySelector('.tabbar')?.dataset.key !== key) {
+    app.innerHTML = `<header class="appbar"><h1></h1></header><div class="content"></div>${tabBar(tabs)}`;
+    app.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
+  }
+  app.querySelector('.appbar h1').textContent = title;
+  app.querySelector('.content').innerHTML = body;
+  const nav = app.querySelector('.tabbar');
+  nav.style.setProperty('--tab-index', Math.max(0, tabs.findIndex((t) => t.id === active)));
+  nav.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === active ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
 }
 
 // ---------- Connexion ----------
