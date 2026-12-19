@@ -1,11 +1,14 @@
 // La tempête chez l'oncle Réal — appli des joueurs.
 // Tout le contenu est chiffré dans data.json : un code de joueur ouvre sa fiche,
 // un code d'étape (dit à voix haute par les game masters) ouvre l'étape.
+//
+// Onglets : #profil (ta fiche), #jeu (l'avancement de la partie),
+// #animation (game masters seulement). Une étape précise : #jeu-r2.
 
 const STORAGE_KEY = 'tempete.v1';
 const ERROR_LOGIN = "Ce code n'existe pas. Vérifie l'orthographe.";
 const ERROR_STAGE = 'Ce code ne débloque rien. Vérifie avec les game masters.';
-const ERROR_LOAD = "Impossible de charger le jeu. Vérifie ta connexion et réessaie.";
+const ERROR_LOAD = 'Impossible de charger le jeu. Vérifie ta connexion et réessaie.';
 
 const app = document.getElementById('app');
 const enc = new TextEncoder();
@@ -20,6 +23,20 @@ const state = {
   accuse: null,
 };
 
+// ---------- Icônes (SVG, couleur héritée du texte) ----------
+const ICON_PATHS = {
+  profil: '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  jeu: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
+  animation: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+};
+
+function icon(name) {
+  return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
+}
+
 // ---------- Utilitaires ----------
 // Doit rester identique à normalize() dans src/build.mjs.
 function normalize(code) {
@@ -31,11 +48,15 @@ function fromB64(text) {
 }
 
 function escapeHtml(text) {
-  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function inline(text) {
   return escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+}
+
+function initials(name) {
+  return name.split(/[\s-]+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 }
 
 // Mini-markdown : ## titre, - liste, > citation, !! encadré, **gras**.
@@ -148,28 +169,62 @@ function go(view) {
 }
 
 function currentView() {
-  return location.hash.replace('#', '') || 'home';
+  return location.hash.replace('#', '') || 'profil';
 }
 
 function stageMeta(id) {
   return state.data.stages.find((s) => s.id === id);
 }
 
-// ---------- Écrans ----------
+function latestStage() {
+  return [...state.data.stages].reverse().find((s) => state.stages[s.id]) ?? null;
+}
+
+function tabBar(active) {
+  const tabs = [
+    { id: 'profil', label: 'Profil' },
+    { id: 'jeu', label: 'Jeu' },
+    ...(state.profile.isGm ? [{ id: 'animation', label: 'Animation' }] : []),
+  ];
+  const items = tabs.map((t) => `
+    <button type="button" class="tab" data-tab="${t.id}" ${t.id === active ? 'aria-current="page"' : ''}>
+      ${icon(t.id)}<span>${t.label}</span>
+    </button>`).join('');
+  return `<nav class="tabbar" aria-label="Navigation">${items}</nav>`;
+}
+
+function bindTabBar() {
+  document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
+}
+
+function shell(active, title, body) {
+  app.innerHTML = `
+    <header class="appbar"><h1>${escapeHtml(title)}</h1></header>
+    <div class="content">${body}</div>
+    ${tabBar(active)}`;
+  bindTabBar();
+}
+
+// ---------- Connexion ----------
 function renderLogin(error = '') {
   app.innerHTML = `
-    <section class="hero">
-      <div class="house" aria-hidden="true">🏚️</div>
+    <section class="login">
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+        <path d="M10 34 32 14l22 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M16 30v20h32V30" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+        <rect x="28" y="36" width="8" height="14" rx="1" fill="currentColor"/>
+      </svg>
+      <p class="eyebrow">Murder mystery au chalet</p>
       <h1>La tempête chez l'oncle Réal</h1>
-      <p>Entre le code secret que les game masters t'ont envoyé.</p>
-    </section>
-    <form class="code" id="login-form" autocomplete="off">
-      <label for="login-code">Ton code de joueur</label>
-      <input id="login-code" type="text" inputmode="text" autocapitalize="none" spellcheck="false" placeholder="ex. : sapin-00" required>
-      <button type="submit" id="login-btn">Entrer au chalet</button>
-      <p class="error" role="alert">${escapeHtml(error)}</p>
-    </form>
-    <p class="hint">Personne ne doit voir ton écran.</p>`;
+      <p class="lead">Entre le code secret que les game masters t'ont envoyé.</p>
+      <form class="code" id="login-form" autocomplete="off">
+        <label for="login-code">Ton code de joueur</label>
+        <input id="login-code" type="text" autocapitalize="none" spellcheck="false" placeholder="ex. : sapin-00" required>
+        <button type="submit" id="login-btn">Entrer au chalet</button>
+        <p class="error" role="alert">${escapeHtml(error)}</p>
+      </form>
+      <p class="hint">Personne ne doit voir ton écran.</p>
+    </section>`;
 
   document.getElementById('login-form').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -182,20 +237,32 @@ function renderLogin(error = '') {
     state.charCode = code;
     state.profile = profile;
     save();
-    go('home');
+    go('profil');
   });
 }
 
-function whoBar() {
+// ---------- Profil ----------
+function renderProfil() {
   const p = state.profile;
-  return `
-    <header class="who">
-      <div class="name"><span class="emoji" aria-hidden="true">${escapeHtml(p.emoji)}</span>${escapeHtml(p.name)}</div>
-      <button class="link" id="switch-player" type="button">Changer de joueur</button>
-    </header>`;
-}
+  const intro = state.stages.intro;
+  const main = intro
+    ? `<section class="card"><h2 class="card-title">Ta fiche</h2>${md(intro.personal)}</section>`
+    : `<section class="card"><h2 class="card-title">Avant la partie</h2>${md(p.avant)}</section>`;
 
-function bindWhoBar() {
+  shell('profil', 'Profil', `
+    <section class="identity">
+      <div class="avatar" aria-hidden="true">${escapeHtml(initials(p.name))}</div>
+      <div>
+        <p class="who-name">${escapeHtml(p.name)}</p>
+        <p class="who-role">${escapeHtml(p.role)}</p>
+        ${p.isGm ? '<span class="badge">Game master</span>' : ''}
+      </div>
+    </section>
+    ${main}
+    ${intro ? '' : '<p class="note">Ta fiche complète apparaîtra ici dès que le premier code sera donné.</p>'}
+    <button type="button" class="ghost wide" id="switch-player">Changer de joueur</button>
+    ${installHint()}`);
+
   const button = document.getElementById('switch-player');
   button.addEventListener('click', () => {
     if (button.dataset.armed !== '1') {
@@ -204,16 +271,32 @@ function bindWhoBar() {
       return;
     }
     forget();
-    go('home');
+    go('profil');
   });
 }
 
-function unlockForm(error = '') {
+function installHint() {
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (standalone) return '';
+  return `<p class="note">Ajoute l'appli à ton écran d'accueil. Sur iPhone : Safari, Partager, « Sur l'écran d'accueil ». Sur Android : Chrome, menu, « Ajouter à l'écran d'accueil ».</p>`;
+}
+
+// ---------- Jeu ----------
+function progress() {
+  const total = state.data.stages.length;
+  const done = state.data.stages.filter((s) => state.stages[s.id]).length;
+  const bars = state.data.stages.map((s) => `<span class="${state.stages[s.id] ? 'on' : ''}"></span>`).join('');
+  return `<div class="progress" aria-label="${done} étapes sur ${total}"><div class="bars">${bars}</div><p>${done} sur ${total} étapes débloquées</p></div>`;
+}
+
+function unlockForm(error) {
   return `
-    <form class="code" id="stage-form" autocomplete="off">
-      <label for="stage-code">Code d'étape (dit à voix haute par les game masters)</label>
-      <input id="stage-code" type="text" autocapitalize="characters" spellcheck="false" placeholder="CODE" required>
-      <button type="submit" id="stage-btn">Débloquer</button>
+    <form class="code inline" id="stage-form" autocomplete="off">
+      <label for="stage-code">Code de la prochaine étape</label>
+      <div class="row">
+        <input id="stage-code" type="text" autocapitalize="characters" spellcheck="false" placeholder="CODE" required>
+        <button type="submit" id="stage-btn">Débloquer</button>
+      </div>
       <p class="error" role="alert">${escapeHtml(error)}</p>
     </form>`;
 }
@@ -224,115 +307,101 @@ function bindUnlockForm() {
     const button = document.getElementById('stage-btn');
     const code = document.getElementById('stage-code').value;
     button.disabled = true;
-    button.textContent = 'Vérification…';
+    button.textContent = '…';
     const stage = await unlockStage(code);
-    if (!stage) return renderHome(ERROR_STAGE);
+    if (!stage) return renderJeu(currentStageId(), ERROR_STAGE);
     state.stages[stage.id] = stage;
     save();
-    go(`stage-${stage.id}`);
+    go(`jeu-${stage.id}`);
   });
-}
-
-function renderHome(error = '') {
-  const p = state.profile;
-  const steps = state.data.stages.map((s) => {
-    const isOpen = Boolean(state.stages[s.id]);
-    return `<li><button type="button" class="${isOpen ? 'open' : 'locked'}" data-stage="${s.id}" ${isOpen ? '' : 'aria-disabled="true"'}>
-      <span>${escapeHtml(s.title)}</span><span class="state">${isOpen ? 'Ouvrir →' : '🔒'}</span></button></li>`;
-  }).join('');
-  const latest = [...state.data.stages].reverse().find((s) => state.stages[s.id]);
-
-  app.innerHTML = `
-    ${whoBar()}
-    ${latest ? `<button type="button" id="resume" style="width:100%">Reprendre : ${escapeHtml(latest.title)}</button>` : ''}
-    <section class="card mine">
-      <span class="tag">Pour toi seulement</span>
-      ${md(p.avant)}
-    </section>
-    ${unlockForm(error)}
-    <h3>Les étapes de la soirée</h3>
-    <ul class="steps">${steps}</ul>
-    ${p.isGm ? '<button type="button" class="ghost" id="open-gm" style="width:100%;margin-top:8px">🎲 Mode game master</button>' : ''}
-    ${installHint()}`;
-
-  bindWhoBar();
-  bindUnlockForm();
-  document.querySelectorAll('.steps button.open').forEach((b) => b.addEventListener('click', () => go(`stage-${b.dataset.stage}`)));
-  document.getElementById('resume')?.addEventListener('click', () => go(`stage-${latest.id}`));
-  document.getElementById('open-gm')?.addEventListener('click', () => go('gm'));
-}
-
-function installHint() {
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (standalone) return '';
-  return `<p class="hint">Astuce : ajoute l'appli à ton écran d'accueil.<br>iPhone : Safari → Partager → « Sur l'écran d'accueil ».<br>Android : Chrome → ⋮ → « Ajouter à l'écran d'accueil ».</p>`;
 }
 
 function accusationPicker() {
   const buttons = state.data.suspects.map((name) =>
-    `<button type="button" data-suspect="${escapeHtml(name)}" aria-pressed="${state.accuse === name}">${escapeHtml(name)}</button>`).join('');
+    `<button type="button" class="choice" data-suspect="${escapeHtml(name)}" aria-pressed="${state.accuse === name}">${escapeHtml(name)}</button>`).join('');
   return `
-    <section class="card mine">
-      <span class="tag">Ton accusation secrète</span>
+    <section class="card accent">
+      <h2 class="card-title">Ton accusation secrète</h2>
       <div class="suspects">${buttons}</div>
       ${state.accuse ? `<p class="verdict">J'accuse ${escapeHtml(state.accuse)}</p>` : ''}
     </section>`;
 }
 
-function renderStage(id) {
+function stageBody(id) {
   const stage = state.stages[id];
-  if (!stage) return go('home');
-  const index = state.data.stages.findIndex((s) => s.id === id);
-  const next = state.data.stages[index + 1];
-  const nextOpen = next && state.stages[next.id];
-  const publicCard = `<section class="card"><span class="tag">📣 Pour tout le monde</span>${md(stage.text)}</section>`;
-  const personalCard = stage.personal
-    ? `<section class="card mine"><span class="tag">🎭 Pour toi seulement</span>${md(stage.personal)}</section>` : '';
+  const publicCard = `<section class="card"><h2 class="card-title">Pour tout le monde</h2>${md(stage.text)}</section>`;
+  const personalCard = id === 'intro'
+    ? '<section class="card accent"><h2 class="card-title">Ta fiche</h2><p>Ta fiche de personnage est maintenant dans ton profil. Lis-la avant le tour de table.</p><button type="button" class="wide" id="to-profil">Lire ma fiche</button></section>'
+    : stage.personal ? `<section class="card accent"><h2 class="card-title">Pour toi seulement</h2>${md(stage.personal)}</section>` : '';
   // À l'intro, l'histoire commune passe d'abord ; ensuite, ce qui te concerne passe d'abord.
   const cards = id === 'intro' ? publicCard + personalCard : personalCard + publicCard;
-
-  app.innerHTML = `
-    ${whoBar()}
+  const gmCard = stage.gm ? `<section class="card muted"><h2 class="card-title">Pour animer</h2>${md(stage.gm)}</section>` : '';
+  const index = state.data.stages.findIndex((s) => s.id === id);
+  return `
     <div class="stage-head">
-      <p class="kicker">Étape ${index + 1} sur ${state.data.stages.length}</p>
+      <p class="eyebrow">Étape ${index + 1}</p>
       <h2>${escapeHtml(stageMeta(id).title)}</h2>
     </div>
     ${id === 'accusation' ? accusationPicker() : ''}
     ${cards}
-    ${stage.gm ? `<section class="card gm"><span class="tag">Game master</span>${md(stage.gm)}</section>` : ''}
-    <div class="nav">
-      <button type="button" class="ghost" id="back">← Accueil</button>
-      ${nextOpen ? `<button type="button" id="next">${escapeHtml(next.title)} →</button>` : ''}
-    </div>
-    ${nextOpen ? '' : '<p class="hint">Attends le prochain code des game masters, puis entre-le à l\'accueil.</p>'}`;
+    ${gmCard}`;
+}
 
-  bindWhoBar();
-  document.getElementById('back').addEventListener('click', () => go('home'));
-  document.getElementById('next')?.addEventListener('click', () => go(`stage-${next.id}`));
+function timeline(currentId) {
+  const rows = state.data.stages.map((s) => {
+    const isOpen = Boolean(state.stages[s.id]);
+    const isCurrent = s.id === currentId;
+    return `<li><button type="button" class="step ${isOpen ? 'open' : 'locked'} ${isCurrent ? 'current' : ''}" data-stage="${s.id}" ${isOpen ? '' : 'disabled'}>
+      <span class="dot">${icon(isOpen ? 'check' : 'lock')}</span>
+      <span class="label">${escapeHtml(s.title)}</span>
+      ${isOpen ? icon('chevron') : ''}
+    </button></li>`;
+  }).join('');
+  return `<h2 class="section-title">Toutes les étapes</h2><ul class="timeline">${rows}</ul>`;
+}
+
+function currentStageId() {
+  const view = currentView();
+  if (view.startsWith('jeu-') && state.stages[view.slice(4)]) return view.slice(4);
+  return latestStage()?.id ?? null;
+}
+
+function renderJeu(id = currentStageId(), error = '') {
+  const waiting = `
+    <section class="card empty">
+      <h2 class="card-title">La partie n'a pas encore commencé</h2>
+      <p>Après le souper, vers 21 h, les game masters vont dire un premier code à voix haute. Entre-le ci-dessus.</p>
+    </section>`;
+
+  shell('jeu', 'Jeu', `
+    ${progress()}
+    ${unlockForm(error)}
+    ${id ? stageBody(id) : waiting}
+    ${timeline(id)}`);
+
+  bindUnlockForm();
+  document.getElementById('to-profil')?.addEventListener('click', () => go('profil'));
+  document.querySelectorAll('.step.open').forEach((b) => b.addEventListener('click', () => go(`jeu-${b.dataset.stage}`)));
   document.querySelectorAll('[data-suspect]').forEach((b) => b.addEventListener('click', () => {
     state.accuse = b.dataset.suspect;
     save();
-    renderStage(id);
+    renderJeu(id);
   }));
 }
 
-function renderGm() {
-  if (!state.profile.isGm) return go('home');
-  app.innerHTML = `
-    ${whoBar()}
-    <section class="card gm">${md(state.profile.gmHome)}</section>
-    <div class="nav"><button type="button" class="ghost" id="back">← Accueil</button></div>`;
-  bindWhoBar();
-  document.getElementById('back').addEventListener('click', () => go('home'));
+// ---------- Animation (game masters) ----------
+function renderAnimation() {
+  if (!state.profile.isGm) return go('profil');
+  shell('animation', 'Animation', `<section class="card">${md(state.profile.gmHome)}</section>`);
 }
 
 function render() {
   window.scrollTo(0, 0);
   if (!state.profile) return renderLogin();
   const view = currentView();
-  if (view.startsWith('stage-')) return renderStage(view.slice(6));
-  if (view === 'gm') return renderGm();
-  return renderHome();
+  if (view === 'jeu' || view.startsWith('jeu-')) return renderJeu();
+  if (view === 'animation') return renderAnimation();
+  return renderProfil();
 }
 
 // ---------- Démarrage ----------
@@ -357,7 +426,7 @@ async function start() {
     state.data = await response.json();
   } catch (error) {
     console.error('Chargement de data.json impossible :', error);
-    app.innerHTML = `<p class="error" style="margin-top:40vh">${ERROR_LOAD}</p>`;
+    app.innerHTML = `<p class="error page">${ERROR_LOAD}</p>`;
     return;
   }
   await restore();
