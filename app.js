@@ -335,8 +335,7 @@ function stageBody(id) {
       <h2>${escapeHtml(stageMeta(id).title)}</h2>
     </div>
     ${id === 'accusation' ? accusationPicker() : ''}
-    ${cards}
-    ${gmCard}`;
+    ${id === 'intro' ? gmCard + cards : cards + gmCard}`;
 }
 
 function timeline(currentId) {
